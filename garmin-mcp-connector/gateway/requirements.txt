@@ -1,0 +1,4 @@
+starlette==1.10.0
+uvicorn[standard]==0.57.0
+httpx==0.29.0
+python-multipart==0.0.34

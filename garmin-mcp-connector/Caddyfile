@@ -1,0 +1,18 @@
+# Automatic HTTPS (Let's Encrypt) for $DOMAIN. Ports 80 and 443 must be open
+# and the domain's A/AAAA record must point at this host.
+{$DOMAIN} {
+	encode zstd gzip
+	header -Server
+
+	# Only the paths the connector needs; everything else is a 404.
+	@connector path /mcp /mcp/ /authorize /token /register /healthz /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server*
+	handle @connector {
+		reverse_proxy oauth-gateway:9000 {
+			# Stream MCP's server-sent events without buffering.
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 404
+	}
+}

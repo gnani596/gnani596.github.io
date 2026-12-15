@@ -1,0 +1,84 @@
+# Garmin MCP as a Claude custom connector.
+#
+#   Internet --HTTPS--> caddy --> oauth-gateway --(static token)--> garmin-mcp
+#
+# Only caddy publishes ports. garmin-mcp and the gateway live on an internal
+# network and are never reachable directly.
+
+services:
+  garmin-mcp:
+    # Upstream image built straight from GitHub, pinned to a reviewed commit.
+    # Bump the ref to update (and re-read the upstream changelog).
+    build:
+      context: https://github.com/taxuspt/garmin_mcp.git#8358db9d56a519317652468096f88cf0877d0988
+    image: garmin-mcp:8358db9
+    restart: unless-stopped
+    environment:
+      GARMIN_MCP_TRANSPORT: streamable-http
+      GARMIN_MCP_HOST: 0.0.0.0
+      GARMIN_MCP_PORT: "8000"
+      GARMIN_MCP_STATELESS_HTTP: "true"
+      GARMIN_MCP_HTTP_TOKEN: ${UPSTREAM_TOKEN:?set UPSTREAM_TOKEN in .env}
+      GARMIN_TZ: ${GARMIN_TZ:-UTC}
+      GARMIN_IS_CN: ${GARMIN_IS_CN:-false}
+      # Optional: limit what Claude can see/do, e.g. "health,activities".
+      GARMIN_TOOL_PROFILE: ${GARMIN_TOOL_PROFILE:-all}
+      GARMIN_DISABLED_TOOLS: ${GARMIN_DISABLED_TOOLS:-}
+    volumes:
+      # Garmin session tokens, created once with `garmin-mcp-auth` (see README).
+      - garmin-tokens:/root/.garminconnect
+    # internal: reached by the gateway only; egress: outbound to Garmin.
+    networks: [internal, egress]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  oauth-gateway:
+    build: ./gateway
+    image: garmin-mcp-oauth-gateway:local
+    restart: unless-stopped
+    depends_on:
+      garmin-mcp:
+        condition: service_healthy
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      UPSTREAM_URL: http://garmin-mcp:8000
+      UPSTREAM_TOKEN: ${UPSTREAM_TOKEN}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?set OWNER_PASSWORD in .env}
+      GATEWAY_SIGNING_KEY: ${GATEWAY_SIGNING_KEY:?set GATEWAY_SIGNING_KEY in .env}
+      ALLOWED_REDIRECT_URIS: ${ALLOWED_REDIRECT_URIS:-https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback}
+      ALLOW_LOOPBACK_REDIRECTS: ${ALLOW_LOOPBACK_REDIRECTS:-true}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-3600}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-2592000}
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [oauth-gateway]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+
+networks:
+  internal:
+    internal: true   # gateway <-> garmin-mcp only, no published ports
+  egress: {}         # garmin-mcp -> connect.garmin.com
+  edge: {}           # caddy <-> gateway
+
+volumes:
+  garmin-tokens:
+  caddy-data:
+  caddy-config:
