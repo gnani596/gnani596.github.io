@@ -54,10 +54,15 @@ services:
       OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-3600}
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-2592000}
+    # Loopback only: for Tailscale Funnel / Cloudflare Tunnel, or local tests.
+    ports:
+      - "127.0.0.1:9000:9000"
     networks: [internal, edge]
 
   caddy:
     image: caddy:2
+    # Started only in "own domain" mode: docker compose --profile caddy up -d
+    profiles: ["caddy"]
     restart: unless-stopped
     depends_on: [oauth-gateway]
     ports:

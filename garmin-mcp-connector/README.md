@@ -15,31 +15,39 @@ Claude ──HTTPS──▶ Caddy (Let's Encrypt) ──▶ oauth-gateway ──
   You approve a client by typing your owner passphrase once in the browser. A valid access token is swapped for the upstream's static token, so that token never leaves the server.
 - **Caddy** handles TLS and only forwards the paths the connector uses.
 
-## What you need
+## Deploy (one command)
 
-- A small Linux VPS (1 vCPU / 512 MB is enough) with Docker and Docker Compose v2.
-- A domain or subdomain with an A/AAAA record pointing at the VPS, for example `garmin-mcp.example.com`.
-- Ports 80 and 443 open.
-
-## Deploy
+On the machine that will run it (Linux, macOS, or Windows with WSL 2), with Docker installed:
 
 ```bash
-git clone <this repo> && cd <repo>/garmin-mcp-connector
-cp .env.example .env
-# Set DOMAIN and OWNER_PASSWORD, then:
-sed -i "s/^UPSTREAM_TOKEN=.*/UPSTREAM_TOKEN=$(openssl rand -hex 32)/" .env
-sed -i "s/^GATEWAY_SIGNING_KEY=.*/GATEWAY_SIGNING_KEY=$(openssl rand -hex 32)/" .env
-chmod 600 .env
-
-docker compose build
-
-# One-time Garmin login (handles MFA). Tokens go into the garmin-tokens volume
-# and last about 6 months; re-run this when they expire.
-docker compose run --rm --entrypoint garmin-mcp-auth garmin-mcp
-
-docker compose up -d
-docker compose logs -f
+git clone https://github.com/gnani596/gnani596.github.io.git
+cd gnani596.github.io/garmin-mcp-connector
+./setup.sh
 ```
+
+The script:
+
+1. creates `.env` with random secrets and an owner passphrase, which it prints;
+2. picks how Claude reaches the machine:
+   - **own domain:** type a domain whose DNS points at the machine, with ports 80 and 443 open. Caddy gets the HTTPS certificate.
+   - **Tailscale Funnel:** leave the domain empty. This is best for a home PC, since it needs no domain or router changes. Install Tailscale and run `sudo tailscale up` first. You get a stable `https://<pc>.<tailnet>.ts.net`. If the script says so, allow Funnel for the machine in the Tailscale admin console.
+3. builds the images;
+4. runs the one-time Garmin login, where you type your email, password and MFA code;
+5. starts everything, waits until it answers over HTTPS, and prints the connector URL.
+
+Re-running it is safe. It keeps your secrets and Garmin login. Garmin tokens last about 6 months; when they expire, run `docker compose run --rm --entrypoint garmin-mcp-auth garmin-mcp` and then `docker compose restart garmin-mcp`.
+
+<details><summary>Manual steps instead of the script</summary>
+
+```bash
+cp .env.example .env && chmod 600 .env
+# Set DOMAIN and OWNER_PASSWORD; set UPSTREAM_TOKEN and GATEWAY_SIGNING_KEY to `openssl rand -hex 32`
+docker compose build
+docker compose run --rm --entrypoint garmin-mcp-auth garmin-mcp
+docker compose --profile caddy up -d      # own domain
+# or: docker compose up -d && sudo tailscale funnel --bg 9000
+```
+</details>
 
 Check it:
 
@@ -73,11 +81,11 @@ The same connector works on Claude web, desktop and mobile. For Claude Code, run
 
 ## No public IP?
 
-Use a tunnel instead of Caddy, for example Cloudflare Tunnel or Tailscale Funnel:
+`setup.sh` handles Tailscale Funnel for you. For another tunnel such as Cloudflare Tunnel:
 
-1. Remove the `caddy` service.
-2. Point the tunnel at `oauth-gateway:9000`.
-3. Keep `DOMAIN` set to the tunnel's public hostname.
+1. Run `docker compose up -d` without the `caddy` profile.
+2. Point the tunnel at `http://127.0.0.1:9000`.
+3. Set `DOMAIN` to the tunnel's public hostname.
 
 ## Testing
 
