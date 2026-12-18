@@ -26,6 +26,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -302,8 +303,21 @@ PAGE_HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 
+_ORIGIN_RE = re.compile(r"^https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?$|^http://\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
 
-def login_page(req_token: str, client_label: str, redirect_host: str, error: str = "") -> HTMLResponse:
+
+def login_page_headers(redirect_uri: str) -> dict:
+    # Browsers apply form-action to the redirect after the POST too, so the
+    # approval page must also allow the client's registered callback origin.
+    parts = urlsplit(redirect_uri)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    form_action = "'self'" + (f" {origin}" if _ORIGIN_RE.match(origin) else "")
+    csp = f"default-src 'none'; style-src 'unsafe-inline'; form-action {form_action}; frame-ancestors 'none'"
+    return {**PAGE_HEADERS, "Content-Security-Policy": csp}
+
+
+def login_page(req_token: str, client_label: str, redirect_uri: str, error: str = "") -> HTMLResponse:
+    redirect_host = urlsplit(redirect_uri).hostname or redirect_uri
     err = f'<p class="err">{html.escape(error)}</p>' if error else ""
     return HTMLResponse(f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -325,7 +339,7 @@ button{{margin-top:1rem;width:100%;padding:.65rem;font-size:1rem;border:0;border
 <label for="pw">Owner passphrase</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" autofocus required>
 <button type="submit">Approve</button>
-</form></main></body></html>""", headers=PAGE_HEADERS)
+</form></main></body></html>""", headers=login_page_headers(redirect_uri))
 
 
 def error_page(message: str, status: int = 400) -> HTMLResponse:
@@ -363,7 +377,7 @@ async def authorize_get(request: Request) -> Response:
         "scope": q.get("scope", "mcp"), "exp": time.time() + 600,
     })
     label = "Claude" if "claude" in (urlsplit(redirect_uri).hostname or "") else "An MCP client"
-    return login_page(req_token, label, urlsplit(redirect_uri).hostname or redirect_uri)
+    return login_page(req_token, label, redirect_uri)
 
 
 async def authorize_post(request: Request) -> Response:
@@ -376,12 +390,12 @@ async def authorize_post(request: Request) -> Response:
     ip = client_ip(request)
     if locked_out(ip):
         log.warning("Login locked out for %s", ip)
-        return login_page(form["req"], label, redirect_host, "Too many failed attempts. Try again in 15 minutes.")
+        return login_page(form["req"], label, req["r"], "Too many failed attempts. Try again in 15 minutes.")
     password = form.get("password") or ""
     if not hmac.compare_digest(password.encode(), OWNER_PASSWORD.encode()):
         record_failure(ip)
         log.warning("Wrong passphrase from %s", ip)
-        return login_page(form["req"], label, redirect_host, "Wrong passphrase.")
+        return login_page(form["req"], label, req["r"], "Wrong passphrase.")
 
     code = sign("code", {
         "c": req["c"], "r": req["r"], "cc": req["cc"], "scope": req["scope"],
