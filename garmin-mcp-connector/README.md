@@ -17,6 +17,8 @@ Claude ──HTTPS──▶ Caddy (Let's Encrypt) ──▶ oauth-gateway ──
 
 ## Deploy (one command)
 
+**Oracle Cloud Always Free VM (1 GB RAM)?** Use the Docker-free script in [`oracle/`](oracle/README.md) instead.
+
 On the machine that will run it (Linux, macOS, or Windows with WSL 2), with Docker installed:
 
 ```bash
