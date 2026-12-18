@@ -277,5 +277,45 @@
     </div>
   </div>
 </footer>
+<dialog class="mail-dialog" id="mail-dialog" aria-labelledby="mail-dialog-title">
+  <form method="dialog" class="mail-close-row"><button class="mail-x" aria-label="Close">&times;</button></form>
+  <p class="mono-label" id="mail-dialog-title">Send an email</p>
+  <p class="mail-addr" id="mail-addr">gnaniprasadreddythumukuntla@gmail.com</p>
+  <div class="mail-actions">
+    <a class="btn btn-primary" id="mail-gmail" target="_blank" rel="noopener">Open in Gmail</a>
+    <a class="btn btn-ghost" id="mail-outlook" target="_blank" rel="noopener">Open in Outlook</a>
+    <a class="btn btn-ghost" id="mail-app">Use my email app</a>
+    <button class="btn btn-ghost" id="mail-copy" type="button">Copy address</button>
+  </div>
+  <p class="mail-note" id="mail-note" role="status" aria-live="polite"></p>
+</dialog>
+<script>
+(function () {
+  var d = document.getElementById('mail-dialog');
+  if (!d || typeof d.showModal !== 'function') return; // old browsers keep the plain mailto link
+  var to = 'gnaniprasadreddythumukuntla@gmail.com';
+  var note = document.getElementById('mail-note');
+  document.querySelectorAll('a[href^="mailto:"]').forEach(function (a) {
+    if (a.id === 'mail-app') return;
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var subject = new URL(a.href).searchParams.get('subject') || '';
+      var su = encodeURIComponent(subject);
+      document.getElementById('mail-dialog-title').textContent = subject || 'Send an email';
+      document.getElementById('mail-gmail').href = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + to + (su ? '&su=' + su : '');
+      document.getElementById('mail-outlook').href = 'https://outlook.live.com/mail/0/deeplink/compose?to=' + to + (su ? '&subject=' + su : '');
+      document.getElementById('mail-app').href = 'mailto:' + to + (su ? '?subject=' + su : '');
+      note.textContent = '';
+      d.showModal();
+    });
+  });
+  document.getElementById('mail-copy').addEventListener('click', function () {
+    var done = function () { note.textContent = 'Copied. Paste it into any email app.'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(to).then(done, function () { note.textContent = to; });
+    else note.textContent = to;
+  });
+  d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+})();
+</script>
 </body>
 </html>

@@ -172,3 +172,14 @@ h1, h2, h3, p { margin: 0; }
   .stats .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }
   .stat-l { font-size: 14px; }
 }
+
+/* Email chooser dialog (mailto does nothing without a desktop mail app) */
+.mail-dialog { width: min(92vw, 440px); padding: 28px; border: 1px solid #2A2A2F; border-radius: 12px; background: var(--ink-2); color: var(--paper); }
+.mail-dialog::backdrop { background: rgba(10, 10, 11, 0.72); }
+.mail-close-row { display: flex; justify-content: flex-end; margin: -12px -12px 0 0; }
+.mail-x { background: none; border: 0; color: var(--paper); font-size: 28px; line-height: 1; width: 44px; height: 44px; cursor: pointer; }
+.mail-addr { margin: 6px 0 20px; font: 500 15px/1.4 var(--mono); word-break: break-all; }
+.mail-actions { display: grid; gap: 10px; }
+.mail-actions .btn { justify-content: center; color: var(--paper); background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.mail-actions .btn-primary { background: var(--accent); color: var(--ink); border: 0; }
+.mail-note { min-height: 1.4em; margin: 14px 0 0; font-size: 14px; color: var(--accent); }
